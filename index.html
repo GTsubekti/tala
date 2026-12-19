@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Tala Spellblade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #0a0a12; overflow: hidden; font-family: 'Segoe UI', sans-serif; }
+    canvas { display: block; touch-action: none; }
+    #ui {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none; z-index: 10;
+    }
+    .hud {
+      position: absolute; pointer-events: auto;
+      font-family: 'Courier New', monospace;
+      color: #e8e8f0; text-shadow: 0 0 8px #000, 0 0 16px #000;
+    }
+    .health-bar {
+      top: 20px; left: 20px; width: 220px; height: 28px;
+      background: rgba(10,10,20,0.85); border: 2px solid #2a2a4a;
+      border-radius: 14px; overflow: hidden; display: flex; align-items: center;
+      padding: 0 12px; gap: 10px;
+    }
+    .health-fill {
+      height: 100%; background: linear-gradient(90deg, #ff3344, #ff6655);
+      border-radius: 10px; transition: width 0.3s ease-out;
+      box-shadow: 0 0 12px #ff3344, inset 0 0 8px rgba(255,255,255,0.2);
+    }
+    .health-label { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #aaa; z-index: 1; }
+    .wave-info {
+      top: 20px; right: 20px; text-align: right;
+      background: rgba(10,10,20,0.85); border: 2px solid #2a2a4a;
+      border-radius: 12px; padding: 10px 16px;
+    }
+    .wave-num { font-size: 22px; font-weight: 800; color: #ffaa33; text-shadow: 0 0 12px #ffaa33; }
+    .enemies-left { font-size: 12px; color: #88a; margin-top: 2px; }
+    .spell-ui {
+      bottom: 20px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 10px; pointer-events: auto;
+    }
+    .spell-btn {
+      width: 70px; height: 70px; border-radius: 14px;
+      background: rgba(10,10,20,0.9); border: 2px solid #2a2a4a;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; transition: all 0.15s ease;
+      user-select: none; -webkit-tap-highlight-color: transparent;
+    }
+    .spell-btn:hover, .spell-btn.active {
+      border-color: #ffaa33; box-shadow: 0 0 20px rgba(255,170,51,0.4);
+      transform: scale(1.05);
+    }
+    .spell-btn.casting {
+      animation: castingPulse 0.15s ease-out infinite alternate;
+      border-color: #ff3344; box-shadow: 0 0 24px #ff3344;
+    }
+    @keyframes castingPulse { from { transform: scale(1.05); } to { transform: scale(1.12); } }
+    .spell-btn.cooldown { opacity: 0.4; border-color: #1a1a3a; pointer-events: none; }
+    .spell-icon { font-size: 28px; filter: drop-shadow(0 0 4px currentColor); }
+    .spell-name { font-size: 9px; font-weight: 700; margin-top: 2px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .spell-key { font-size: 8px; color: #668; margin-top: 1px; }
+    .spell-cooldown-bar {
+      position: absolute; bottom: 0; left: 0; right: 0; height: 4px;
+      background: #ff3344; border-radius: 0 0 12px 12px;
+      transform-origin: left; transform: scaleX(0);
+    }
+    .timing-ui {
+      position: absolute; bottom: 110px; left: 50%; transform: translateX(-50%);
+      text-align: center; pointer-events: none;
+      opacity: 0; transition: opacity 0.2s ease;
+    }
+    .timing-ui.visible { opacity: 1; }
+    .timing-ring {
+      width: 120px; height: 120px; margin: 0 auto 8px;
+      border: 4px solid rgba(255,170,51,0.3); border-radius: 50%;
+      position: relative; overflow: hidden;
+    }
+    .timing-ring::before {
+      content: ''; position: absolute; top: -4px; left: 50%; transform: translateX(-50%) rotate(-90deg);
+      width: 128px; height: 128px; border: 4px solid #ffaa33;
+      border-right-color: transparent; border-bottom-color: transparent;
+      border-radius: 50%; clip-path: polygon(50% 50%, 100% 50%, 100% 100%, 50% 100%);
+    }
+    .timing-text { font-size: 18px; font-weight: 800; color: #ffaa33; text-shadow: 0 0 16px #ffaa33; letter-spacing: 1px; }
+    .timing-hint { font-size: 11px; color: #88a; margin-top: 4px; }
+    .combat-log {
+      top: 60px; right: 20px; max-width: 280px; max-height: 200px;
+      overflow-y: auto; pointer-events: none;
+    }
+    .log-entry {
+      font-size: 11px; line-height: 1.4; margin-bottom: 4px;
+      padding: 4px 8px; background: rgba(10,10,20,0.7); border-radius: 6px;
+      border-left: 3px solid #446; animation: logIn 0.3s ease-out;
+    }
+    .log-entry.damage { border-left-color: #ff3344; }
+    .log-entry.kill { border-left-color: #ffaa33; }
+    .log-entry.spell { border-left-color: #44aaff; }
+    @keyframes logIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+    .game-over {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      text-align: center; pointer-events: auto; opacity: 0; pointer-events: none;
+      transition: opacity 0.5s ease;
+    }
+    .game-over.visible { opacity: 1; pointer-events: auto; }
+    .game-over-title { font-size: 48px; font-weight: 900; color: #ff3344; text-shadow: 0 0 32px #ff3344; margin-bottom: 16px; letter-spacing: 2px; }
+    .game-over-stats { font-size: 16px; color: #ccc; margin-bottom: 24px; }
+    .restart-btn {
+      padding: 14px 40px; font-size: 16px; font-weight: 700;
+      background: linear-gradient(135deg, #ff3344, #cc2233); color: #fff;
+      border: none; border-radius: 30px; cursor: pointer;
+      box-shadow: 0 4px 24px rgba(255,51,68,0.4); transition: all 0.15s ease;
+    }
+    .restart-btn:hover { transform: scale(1.05); box-shadow: 0 6px 32px rgba(255,51,68,0.6); }
+    .controls-hint {
+      bottom: 20px; right: 20px; font-size: 11px; color: #557;
+      text-align: right; line-height: 1.6;
+    }
+    @media (max-width: 768px) {
+      .spell-btn { width: 60px; height: 60px; }
+      .spell-icon { font-size: 22px; }
+      .health-bar { width: 180px; left: 10px; top: 10px; }
+      .wave-info { right: 10px; top: 10px; padding: 8px 12px; }
+      .timing-ring { width: 100px; height: 100px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div class="hud health-bar">
+      <span class="health-label">TALA</span>
+      <div class="health-fill" id="healthFill" style="width: 100%"></div>
+    </div>
+    <div class="hud wave-info">
+      <div class="wave-num">WAVE <span id="waveNum">1</span> / 3</div>
+      <div class="enemies-left" id="enemiesLeft">6 golems left</div>
+    </div>
+    <div class="hud spell-ui">
+      <div class="spell-btn" id="spellOrb" data-key="1" data-cooldown="1.2">
+        <span class="spell-icon">●</span><span class="spell-name">Orb</span><span class="spell-key">[1]</span>
+        <div class="spell-cooldown-bar"></div>
+      </div>
+      <div class="spell-btn" id="spellBeam" data-key="2" data-cooldown="2.5">
+        <span class="spell-icon">━</span><span class="spell-name">Beam</span><span class="spell-key">[2]</span>
+        <div class="spell-cooldown-bar"></div>
+      </div>
+      <div class="spell-btn" id="spellStorm" data-key="3" data-cooldown="6.0">
+        <span class="spell-icon">✦</span><span class="spell-name">Storm</span><span class="spell-key">[3]</span>
+        <div class="spell-cooldown-bar"></div>
+      </div>
+    </div>
+    <div class="hud timing-ui" id="timingUI">
+      <div class="timing-ring"><div class="timing-progress" id="timingProgress"></div></div>
+      <div class="timing-text" id="timingText">HOLD</div>
+      <div class="timing-hint">Release at peak power!</div>
+    </div>
+    <div class="hud combat-log" id="combatLog"></div>
+    <div class="hud game-over" id="gameOver">
+      <div class="game-over-title">DEFEATED</div>
+      <div class="game-over-stats" id="finalStats"></div>
+      <button class="restart-btn" onclick="restartGame()">RETRY</button>
+    </div>
+    <div class="hud controls-hint">
+      WASD / Arrows: Move &nbsp;|&nbsp; Space: Dodge &nbsp;|&nbsp; 1/2/3 / Click: Spells &nbsp;|&nbsp; Hold Spell: Charge &nbsp;|&nbsp; Release: Cast
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/p5@1.11.3/lib/p5.min.js"></script>
+  <script>
+/* ============================================================
+   TALA SPELLBLADE — p5.js Single-File Game
+   Fantasy action: spell casting, wave combat, timing mechanic
+   ============================================================ */
+
+const CONFIG = {
+  canvasW: 900, canvasH: 600,
+  player: { maxHP: 100, speed: 4.5, dodgeSpeed: 18, dodgeDuration: 0.25, dodgeCooldown: 1.0 },
+  waves: [
+    { golems: 6, hp: 40, speed: 1.2, spawnDelay: 800, color: '#6a5a4a' },
+    { golems: 8, hp: 55, speed: 1.5, spawnDelay: 600, color: '#7a6a5a', elite: 1 },
+    { golems: 10, hp: 70, speed: 1.8, spawnDelay: 500, color: '#8a7a6a', elite: 2, boss: 1 }
+  ],
+  spells: {
+    orb: { baseDmg: 18, chargeMult: 2.5, projSpeed: 14, radius: 14, color: '#ffaa33', trailColor: '#ffdd88' },
+    beam: { baseDmg: 12, chargeMult: 3.0, duration: 1.2, width: 8, range: 400, color: '#44aaff', tickRate: 0.08 },
+    storm: { baseDmg: 8, chargeMult: 4.0, radius: 180, bolts: 12, boltDmg: 0.4, color: '#aa66ff', duration: 2.0 }
+  },
+  timing: { maxChargeTime: 2.0, perfectWindow: 0.15, goodWindow: 0.35 },
+  golem: { baseSize: 36, attackRange: 45, attackDamage: 8, attackCooldown: 1.8, aggroRange: 280 }
+};
+
+// ===== GAME STATE =====
+let player, golems, projectiles, particles, effects;
+let camera, waveIndex, waveTimer, spawnQueue, gameOverFlag, victoryFlag;
+let keys = {}, mouseHeld = {}, spellCharge = { orb: 0, beam: 0, storm: 0 };
+let lastDodge = 0, lastAttack = {}, combo = 0, score = 0;
+
+// ===== UTILITIES =====
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const dist2 = (x1, y1, x2, y2) => (x1-x2)**2 + (y1-y2)**2;
+const rand = (a, b) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b+1));
+const choose = (arr) => arr[randInt(0, arr.length-1)];
+const easeOutCubic = t => 1 - (1-t)**3;
+const easeOutElastic = t => t===0||t===1?t:Math.pow(2,-10*t)*Math.sin((t*10-0.75)*(2*Math.PI/3))+1;
+
+// ===== CLASSES =====
+class Vec2 {
+  constructor(x=0, y=0) { this.x = x; this.y = y; }
+  copy() { return new Vec2(this.x, this.y); }
+  add(v) { this.x += v.x; this.y += v.y; return this; }
+  sub(v) { this.x -= v.x; this.y -= v.y; return this; }
+  mult(n) { this.x *= n; this.y *= n; return this; }
+  div(n) { this.x /= n; this.y /= n; return this; }
+  mag() { return Math.hypot(this.x, this.y); }
+  magSq() { return this.x*this.x + this.y*this.y; }
+  normalize() { const m = this.mag(); if (m > 0) { this.x /= m; this.y /= m; } return this; }
+  setMag(n) { return this.normalize().mult(n); }
+  limit(max) { const m = this.mag(); if (m > max) this.setMag(max); return this; }
+  heading() { return Math.atan2(this.y, this.x); }
+  rotate(a) { const c = Math.cos(a), s = Math.sin(a); const x = this.x*c - this.y*s; this.y = this.x*s + this.y*c; this.x = x; return this; }
+  static fromAngle(a) { return new Vec2(Math.cos(a), Math.sin(a)); }
+  static random2D() { return Vec2.fromAngle(Math.random()*Math.PI*2); }
+  dist(v) { return Math.hypot(this.x-v.x, this.y-v.y); }
+}
+
+class Camera {
+  constructor() { this.pos = new Vec2(); this.target = new Vec2(); this.shake = 0; this.shakeOffset = new Vec2(); }
+  update() {
+    this.target.x = player.pos.x - CONFIG.canvasW/2;
+    this.target.y = player.pos.y - CONFIG.canvasH/2;
+    this.pos.lerp(this.target, 0.12);
+    if (this.shake > 0) {
+      this.shakeOffset.setMag(this.shake).rotate(Math.random()*Math.PI*2);
+      this.shake *= 0.85; if (this.shake < 0.5) this.shake = 0;
+    } else this.shakeOffset.set(0,0);
+  }
+  apply() { translate(-this.pos.x + this.shakeOffset.x, -this.pos.y + this.shakeOffset.y); }
+  addShake(amt) { this.shake = Math.max(this.shake, amt); }
+  worldToScreen(v) { return new Vec2(v.x - this.pos.x + this.shakeOffset.x, v.y - this.pos.y + this.shakeOffset.y); }
+}
+
+class Player {
+  constructor() {
+    this.pos = new Vec2(CONFIG.canvasW/2, CONFIG.canvasH/2);
+    this.vel = new Vec2(); this.acc = new Vec2();
+    this.hp = CONFIG.player.maxHP; this.maxHP = CONFIG.player.maxHP;
+    this.facing = new Vec2(1, 0); this.size = 24;
+    this.dodging = false; this.dodgeTimer = 0; this.dodgeDir = new Vec2();
+    this.invuln = 0; this.color = '#ffddaa'; this.glowPhase = 0;
+  }
+  update(dt) {
+    // Input movement
+    let input = new Vec2();
+    if (keys['ArrowLeft']||keys['KeyA']) input.x -= 1;
+    if (keys['ArrowRight']||keys['KeyD']) input.x += 1;
+    if (keys['ArrowUp']||keys['KeyW']) input.y -= 1;
+    if (keys['ArrowDown']||keys['KeyS']) input.y += 1;
+    if (input.mag() > 0) { input.normalize(); this.facing = input.copy(); }
+
+    // Dodge
+    if ((keys['Space']||keys['Shift']) && !this.dodging && millis()/1000 - lastDodge > CONFIG.player.dodgeCooldown) {
+      this.startDodge(input.mag() > 0 ? input : this.facing);
+    }
+
+    // Physics
+    if (this.dodging) {
+      this.dodgeTimer -= dt;
+      this.vel = this.dodgeDir.copy().mult(CONFIG.player.dodgeSpeed);
+      if (this.dodgeTimer <= 0) { this.dodging = false; this.vel.set(0,0); }
+    } else {
+      this.acc = input.copy().mult(CONFIG.player.speed * 60);
+      this.vel.add(this.acc.copy().mult(dt));
+      this.vel.mult(Math.pow(0.001, dt)); // friction
+      if (this.vel.mag() < 0.5) this.vel.set(0,0);
+    }
+    this.pos.add(this.vel.copy().mult(dt));
+
+    // Boundaries (arena)
+    const margin = 60;
+    this.pos.x = clamp(this.pos.x, margin, 3000 - margin);
+    this.pos.y = clamp(this.pos.y, margin, 2000 - margin);
+
+    // Timers
+    if (this.invuln > 0) this.invuln -= dt;
+    this.glowPhase += dt * 3;
+  }
+  startDodge(dir) {
+    this.dodging = true; this.dodgeTimer = CONFIG.player.dodgeDuration;
+    this.dodgeDir = dir.copy().normalize(); this.invuln = CONFIG.player.dodgeDuration + 0.1;
+    lastDodge = millis()/1000;
+    spawnDodgeParticles(this.pos);
+    camera.addShake(8);
+  }
+  takeDamage(dmg) {
+    if (this.invuln > 0 || this.dodging) return false;
+    this.hp = Math.max(0, this.hp - dmg);
+    this.invuln = 0.4; camera.addShake(12);
+    spawnHitParticles(this.pos, '#ff4455');
+    logCombat(`Tala takes ${dmg} damage`, 'damage');
+    if (this.hp <= 0) gameOver();
+    return true;
+  }
+  heal(amt) { this.hp = Math.min(this.maxHP, this.hp + amt); }
+  draw() {
+    push();
+    translate(this.pos.x, this.pos.y);
+    rotate(this.facing.heading());
+
+    // Dodge afterimage
+    if (this.dodging) {
+      for (let i = 3; i > 0; i--) {
+        const alpha = map(i, 1, 3, 80, 20);
+        noStroke(); fill(255, 220, 170, alpha);
+        ellipse(-this.dodgeDir.x * i * 8, -this.dodgeDir.y * i * 8, this.size * 1.2, this.size * 0.8);
+      }
+    }
+
+    // Body glow
+    const glow = 15 + Math.sin(this.glowPhase) * 5;
+    noStroke();
+    for (let r = this.size + glow; r > this.size; r -= 3) {
+      fill(255, 200, 140, map(r, this.size, this.size+glow, 40, 0));
+      ellipse(0, 0, r*2);
+    }
+
+    // Cloak
+    fill(20, 15, 30); stroke(60, 50, 90); strokeWeight(2);
+    beginShape();
+    vertex(this.size*0.8, -this.size*0.5);
+    bezierVertex(this.size*1.5, -this.size*0.2, this.size*1.5, this.size*1.2, this.size*0.5, this.size*1.5);
+    vertex(-this.size*0.5, this.size*1.5);
+    bezierVertex(-this.size*1.5, this.size*1.2, -this.size*1.5, -this.size*0.2, -this.size*0.8, -this.size*0.5);
+    endShape(CLOSE);
+
+    // Armor details
+    noStroke(); fill(80, 70, 110);
+    ellipse(0, -2, this.size*0.6, this.size*0.4);
+    fill(100, 90, 140);
+    rect(-this.size*0.3, this.size*0.1, this.size*0.6, this.size*0.8, 4);
+
+    // Spellblade (weapon)
+    if (!this.dodging) {
+      stroke(255, 170, 50); strokeWeight(3); strokeCap(ROUND);
+      line(this.size*0.6, 0, this.size*1.8, -this.size*0.3);
+      noStroke(); fill(255, 200, 100);
+      ellipse(this.size*1.8, -this.size*0.3, 6);
+    }
+
+    // Health indicator on player
+    if (this.hp < this.maxHP * 0.3) {
+      noStroke(); fill(255, 50, 50, 180 + Math.sin(this.glowPhase*4)*50);
+      ellipse(0, -this.size*1.5, 12, 12);
+    }
+
+    pop();
+  }
+}
+
+class Golem {
+  constructor(x, y, waveData, isElite=false, isBoss=false) {
+    this.pos = new Vec2(x, y); this.vel = new Vec2();
+    this.isElite = isElite; this.isBoss = isBoss;
+    const mult = isBoss ? 2.2 : (isElite ? 1.4 : 1.0);
+    this.maxHP = waveData.hp * mult; this.hp = this.maxHP;
+    this.speed = waveData.speed * (isBoss ? 0.7 : (isElite ? 0.9 : 1.0));
+    this.size = CONFIG.golem.baseSize * mult;
+    this.color = waveData.color;
+    this.attackTimer = rand(0, CONFIG.golem.attackCooldown);
+    this.stunned = 0; this.knockback = new Vec2();
+    this.phase = 0; this.spawnTime = millis()/1000;
+    this.target = null;
+  }
+  update(dt) {
+    this.phase += dt;
+    if (this.stunned > 0) { this.stunned -= dt; this.vel.mult(0.9); }
+    else {
+      // Move toward player
+      const toPlayer = new Vec2(player.pos.x - this.pos.x, player.pos.y - this.pos.y);
+      const dist = toPlayer.mag();
+      if (dist < CONFIG.golem.aggroRange) {
+        toPlayer.setMag(this.speed * 60);
+        this.vel.lerp(toPlayer, 0.08);
+      }
+    }
+    this.vel.add(this.knockback);
+    this.knockback.mult(0.85);
+    this.pos.add(this.vel.copy().mult(dt));
+
+    // Attack
+    if (this.attackTimer > 0) this.attackTimer -= dt;
+    else if (this.pos.dist(player.pos) < CONFIG.golem.attackRange + this.size) {
+      this.attackTimer = CONFIG.golem.attackCooldown;
+      this.attack();
+    }
+  }
+  attack() {
+    // Windup telegraph
+    effects.push(new Telegraph(this.pos, this.size*1.3, 0.4, '#ff3344'));
+    setTimeout(() => {
+      if (this.hp > 0 && this.pos.dist(player.pos) < CONFIG.golem.attackRange + this.size + 10) {
+        player.takeDamage(CONFIG.golem.attackDamage * (this.isBoss ? 2 : (this.isElite ? 1.5 : 1)));
+        camera.addShake(15);
+        spawnImpactParticles(this.pos, player.pos, '#ff5566');
+      }
+    }, 400);
+  }
+  takeDamage(dmg, sourcePos, knockbackMult=1) {
+    this.hp = Math.max(0, this.hp - dmg);
+    this.stunned = 0.15;
+    // Knockback
+    const kbDir = new Vec2(this.pos.x - sourcePos.x, this.pos.y - sourcePos.y).normalize();
+    this.knockback = kbDir.mult(200 * knockbackMult);
+    spawnHitParticles(this.pos, this.isBoss ? '#ffaa33' : (this.isElite ? '#ff8844' : '#aa8866'));
+    camera.addShake(this.isBoss ? 20 : (this.isElite ? 12 : 8));
+    if (this.hp <= 0) this.die();
+  }
+  die() {
+    const reward = this.isBoss ? 500 : (this.isElite ? 150 : 50);
+    score += reward;
+    logCombat(`${this.isBoss?'BOSS ':''}${this.isElite?'ELITE ':''}Golem destroyed +${reward}`, 'kill');
+    camera.addShake(this.isBoss ? 30 : 10);
+    spawnDeathParticles(this.pos, this.isBoss ? '#ffaa33' : this.color, this.isBoss ? 60 : 30);
+    // Check wave clear
+    const alive = golems.filter(g => g.hp > 0).length;
+    updateEnemiesLeft(alive);
+    if (alive === 0) waveCleared();
+  }
+  draw() {
+    push();
+    translate(this.pos.x, this.pos.y);
+
+    // Shadow
+    noStroke(); fill(0, 0, 0, 60);
+    ellipse(0, this.size*0.7, this.size*1.6, this.size*0.4);
+
+    // Body glow when stunned
+    if (this.stunned > 0) {
+      noStroke(); fill(255, 255, 255, 100);
+      ellipse(0, 0, this.size*2.5);
+    }
+
+    // Core body
+    const segments = this.isBoss ? 8 : (this.isElite ? 6 : 5);
+    for (let i = segments; i >= 1; i--) {
+      const t = i / segments;
+      const segSize = this.size * (0.4 + t * 0.7);
+      const y = -this.size * 0.3 * (1 - t);
+      const hue = this.isBoss ? 45 : (this.isElite ? 25 : 15);
+      const sat = this.isBoss ? 80 : 60;
+      const bri = 40 + t * 30;
+      // Color from HSL
+      fill(`hsl(${hue}, ${sat}%, ${bri}%)`);
+      stroke(0, 0, 0, 100); strokeWeight(1.5);
+      ellipse(0, y, segSize*2, segSize*1.6);
+    }
+
+    // Crystal core
+    const corePulse = 1 + Math.sin(this.phase * 4) * 0.15;
+    noStroke();
+    fill(this.isBoss ? '#ffdd88' : (this.isElite ? '#ffaa66' : '#cc8855'));
+    push(); scale(corePulse);
+    beginShape();
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI/3 - Math.PI/6;
+      vertex(Math.cos(a) * this.size*0.35, Math.sin(a) * this.size*0.35);
+    }
+    endShape(CLOSE);
+    pop();
+
+    // Eyes
+    fill(255, 220, 100); noStroke();
+    ellipse(-this.size*0.25, -this.size*0.15, 8, 12);
+    ellipse(this.size*0.25, -this.size*0.15, 8, 12);
+
+    // Elite/Boss indicators
+    if (this.isElite || this.isBoss) {
+      noStroke(); fill(this.isBoss ? '#ffaa00' : '#ff8800');
+      textAlign(CENTER); textSize(this.isBoss ? 14 : 10); textStyle(BOLD);
+      text(this.isBoss ? '★ BOSS ★' : '◆ ELITE ◆', 0, -this.size*1.5);
+    }
+
+    // HP bar
+    if (this.hp < this.maxHP) {
+      const bw = this.size*2.2;
+      noStroke(); fill(0,0,0,150); rect(-bw/2, -this.size*1.3, bw, 6, 3);
+      fill(this.isBoss ? '#ffaa00' : (this.isElite ? '#ff6600' : '#aa4400'));
+      rect(-bw/2, -this.size*1.3, bw * (this.hp/this.maxHP), 6, 3);
+    }
+
+    pop();
+  }
+}
+
+class Projectile {
+  constructor(x, y, angle, type, charge) {
+    this.pos = new Vec2(x, y); this.vel = Vec2.fromAngle(angle);
+    this.type = type; this.charge = clamp(charge, 0, 1);
+    this.life = 0; this.maxLife = 3;
+    const s = CONFIG.spells[type];
+    this.dmg = s.baseDmg * (1 + charge * (s.chargeMult - 1));
+    this.speed = s.projSpeed || 0; this.size = s.radius || 8;
+    this.color = s.color; this.trail = []; this.hitTargets = new Set();
+  }
+  update(dt) {
+    this.life += dt;
+    this.trail.unshift(this.pos.copy());
+    if (this.trail.length > 12) this.trail.pop();
+    this.pos.add(this.vel.copy().mult(this.speed * 60 * dt));
+
+    // Hit detection
+    for (const g of golems) {
+      if (g.hp <= 0 || this.hitTargets.has(g)) continue;
+      if (this.pos.dist(g.pos) < this.size + g.size * 0.6) {
+        g.takeDamage(this.dmg, this.pos);
+        this.hitTargets.add(g);
+        if (this.type !== 'beam') { this.maxLife = this.life + 0.05; }
+        spawnImpactParticles(this.pos, g.pos, this.color);
+      }
+    }
+    // Bounds
+    if (this.pos.x < 0 || this.pos.x > 3000 || this.pos.y < 0 || this.pos.y > 2000) this.maxLife = this.life;
+  }
+  draw() {
+    // Trail
+    noStroke();
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      const alpha = map(i, 0, this.trail.length-1, 0, 180);
+      const sz = this.size * (0.3 + 0.7 * (1 - i/this.trail.length));
+      fill(red(this.color), green(this.color), blue(this.color), alpha);
+      ellipse(this.trail[i].x, this.trail[i].y, sz);
+    }
+    // Core
+    const pulse = 1 + Math.sin(this.life * 20) * 0.2;
+    noStroke(); fill(this.color);
+    ellipse(this.pos.x, this.pos.y, this.size * pulse * 2);
+    // Glow
+    drawingContext.shadowBlur = 20;
+    drawingContext.shadowColor = this.color;
+    ellipse(this.pos.x, this.pos.y, this.size * pulse * 2);
+    drawingContext.shadowBlur = 0;
+  }
+}
+
+class Beam {
+  constructor(x, y, angle, charge) {
+    this.origin = new Vec2(x, y); this.angle = angle;
+    this.charge = clamp(charge, 0, 1);
+    this.life = 0; this.maxLife = CONFIG.spells.beam.duration;
+    this.dps = CONFIG.spells.beam.baseDmg * (1 + charge * (CONFIG.spells.beam.chargeMult - 1));
+    this.width = CONFIG.spells.beam.width; this.range = CONFIG.spells.beam.range;
+    this.color = CONFIG.spells.beam.color; this.tickTimer = 0;
+    this.hitThisTick = new Set();
+  }
+  update(dt) {
+    this.life += dt; this.tickTimer += dt;
+    const tickRate = CONFIG.spells.beam.tickRate;
+    if (this.tickTimer >= tickRate) {
+      this.tickTimer = 0; this.hitThisTick.clear();
+      // Raycast hit
+      for (const g of golems) {
+        if (g.hp <= 0 || this.hitThisTick.has(g)) continue;
+        const toGolem = new Vec2(g.pos.x - this.origin.x, g.pos.y - this.origin.y);
+        const proj = toGolem.x * Math.cos(this.angle) + toGolem.y * Math.sin(this.angle);
+        const perp = Math.abs(toGolem.x * Math.sin(this.angle) - toGolem.y * Math.cos(this.angle));
+        if (proj > 0 && proj < this.range && perp < this.width + g.size) {
+          g.takeDamage(this.dps * tickRate, this.origin);
+          this.hitThisTick.add(g);
+          spawnBeamHitParticles(g.pos, this.color);
+        }
+      }
+    }
+  }
+  draw() {
+    const end = new Vec2(
+      this.origin.x + Math.cos(this.angle) * this.range,
+      this.origin.y + Math.sin(this.angle) * this.range
+    );
+    const alpha = easeOutCubic(1 - this.life/this.maxLife);
+    // Beam core
+    stroke(this.color); strokeWeight(this.width * 2 * alpha); strokeCap(ROUND);
+    line(this.origin.x, this.origin.y, end.x, end.y);
+    // Glow
+    drawingContext.shadowBlur = 30; drawingContext.shadowColor = this.color;
+    strokeWeight(this.width * 4 * alpha);
+    line(this.origin.x, this.origin.y, end.x, end.y);
+    drawingContext.shadowBlur = 0;
+    // Particles along beam
+    noStroke(); fill(this.color);
+    for (let i = 0; i < 5; i++) {
+      const t = (this.life * 30 + i * 7) % this.range;
+      const px = this.origin.x + Math.cos(this.angle) * t;
+      const py = this.origin.y + Math.sin(this.angle) * t;
+      const sz = rand(2, 6) * alpha;
+      ellipse(px, py, sz);
+    }
+  }
+}
+
+class Storm {
+  constructor(x, y, charge) {
+    this.pos = new Vec2(x, y); this.charge = clamp(charge, 0, 1);
+    this.life = 0; this.maxLife = CONFIG.spells.storm.duration;
+    this.bolts = CONFIG.spells.storm.bolts;
+    this.radius = CONFIG.spells.storm.radius * (0.7 + charge * 0.6);
+    this.boltDmg = CONFIG.spells.storm.baseDmg * CONFIG.spells.storm.boltDmg * (1 + charge * (CONFIG.spells.storm.chargeMult - 1));
+    this.color = CONFIG.spells.storm.color; this.nextBolt = 0;
+    this.struck = new Set();
+  }
+  update(dt) {
+    this.life += dt;
+    const interval = this.maxLife / this.bolts;
+    if (this.life >= this.nextBolt) {
+      this.nextBolt += interval;
+      this.castBolt();
+    }
+  }
+  castBolt() {
+    // Find targets in radius
+    const targets = golems.filter(g => g.hp > 0 && g.pos.dist(this.pos) < this.radius && !this.struck.has(g));
+    if (targets.length === 0) return;
+    const target = choose(targets);
+    this.struck.add(target);
+    target.takeDamage(this.boltDmg, this.pos, 0.5);
+    spawnLightning(this.pos, target.pos, this.color);
+    camera.addShake(5);
+  }
+  draw() {
+    const alpha = easeOutCubic(1 - this.life/this.maxLife);
+    // Radius indicator
+    noFill(); stroke(this.color); strokeWeight(2); strokeDash([10, 5]);
+    ellipse(this.pos.x, this.pos.y, this.radius*2);
+    strokeDash([]);
+    // Center glow
+    noStroke(); fill(red(this.color), green(this.color), blue(this.color), 60*alpha);
+    ellipse(this.pos.x, this.pos.y, this.radius*1.5);
+    drawingContext.shadowBlur = 40; drawingContext.shadowColor = this.color;
+    ellipse(this.pos.x, this.pos.y, this.radius*0.8);
+    drawingContext.shadowBlur = 0;
+  }
+}
+
+class Particle {
+  constructor(x, y, color, size, life, vel, gravity=0, fade=true) {
+    this.pos = new Vec2(x, y); this.color = color;
+    this.size = size; this.life = life; this.maxLife = life;
+    this.vel = vel; this.gravity = gravity; this.fade = fade;
+  }
+  update(dt) { this.life -= dt; this.vel.y += this.gravity * dt; this.pos.add(this.vel.copy().mult(dt)); }
+  draw() {
+    const a = this.fade ? this.life/this.maxLife : 1;
+    const sz = this.size * a;
+    noStroke(); fill(this.color); ellipse(this.pos.x, this.pos.y, sz);
+  }
+  isDead() { return this.life <= 0; }
+}
+
+class Telegraph {
+  constructor(pos, radius, duration, color) { this.pos = pos.copy(); this.maxRadius = radius; this.duration = duration; this.timer = duration; this.color = color; }
+  update(dt) { this.timer -= dt; }
+  draw() {
+    const prog = 1 - this.timer/this.duration;
+    const r = this.maxRadius * easeOutElastic(prog);
+    const alpha = map(prog, 0, 1, 200, 0);
+    noFill(); stroke(this.color); strokeWeight(3); strokeDash([15, 10]);
+    ellipse(this.pos.x, this.pos.y, r*2);
+    strokeDash([]);
+  }
+  isDead() { return this.timer <= 0; }
+}
+
+// ===== PARTICLE SPAWNERS =====
+function spawnDodgeParticles(pos) {
+  for (let i=0;i<20;i++) {
+    const ang = rand(0, Math.PI*2); const spd = rand(150, 300);
+    particles.push(new Particle(pos.x, pos.y, '#ffdd88', rand(3,6), rand(0.3,0.6),
+      new Vec2(Math.cos(ang)*spd, Math.sin(ang)*spd), 0, true));
+  }
+}
+function spawnHitParticles(pos, color) {
+  for (let i=0;i<12;i++) {
+    const ang = rand(0, Math.PI*2); const spd = rand(80, 200);
+    particles.push(new Particle(pos.x, pos.y, color, rand(2,5), rand(0.2,0.5),
+      new Vec2(Math.cos(ang)*spd, Math.sin(ang)*spd), 200, true));
+  }
+}
+function spawnImpactParticles(from, to, color) {
+  const ang = Math.atan2(to.y - from.y, to.x - from.x);
+  for (let i=0;i<16;i++) {
+    const a = ang + rand(-0.8, 0.8); const spd = rand(100, 250);
+    particles.push(new Particle(from.x, from.y, color, rand(2,6), rand(0.3,0.7),
+      new Vec2(Math.cos(a)*spd, Math.sin(a)*spd), 100, true));
+  }
+}
+function spawnBeamHitParticles(pos, color) {
+  for (let i=0;i<6;i++) {
+    const ang = rand(0, Math.PI*2); const spd = rand(50, 150);
+    particles.push(new Particle(pos.x, pos.y, color, rand(3,8), rand(0.2,0.4),
+      new Vec2(Math.cos(ang)*spd, Math.sin(ang)*spd), 0, true));
+  }
+}
+function spawnDeathParticles(pos, color, count) {
+  for (let i=0;i<count;i++) {
+    const ang = rand(0, Math.PI*2); const spd = rand(80, 350);
+    const sz = rand(4, 12); const life = rand(0.5, 1.2);
+    particles.push(new Particle(pos.x, pos.y, color, sz, life,
+      new Vec2(Math.cos(ang)*spd, Math.sin(ang)*spd), 150, true));
+  }
+  // Shockwave ring
+  effects.push(new Shockwave(pos, color));
+}
+function spawnLightning(from, to, color) {
+  const segments = 12; const points = [from.copy()];
+  for (let i=1;i<segments;i++) {
+    const t = i/segments;
+    const mid = new Vec2(lerp(from.x, to.x, t), lerp(from.y, to.y, t));
+    mid.x += rand(-30, 30); mid.y += rand(-30, 30);
+    points.push(mid);
+  }
+  points.push(to.copy());
+  // Draw lightning as effect
+  effects.push(new LightningEffect(points, color));
+}
+
+class Shockwave {
+  constructor(pos, color) { this.pos = pos.copy(); this.radius = 0; this.maxRadius = 120; this.life = 0.6; this.color = color; }
+  update(dt) { this.life -= dt; this.radius = this.maxRadius * (1 - this.life/0.6); }
+  draw() {
+    const alpha = this.life/0.6 * 180;
+    noFill(); stroke(this.color); strokeWeight(4 * this.life/0.6);
+    ellipse(this.pos.x, this.pos.y, this.radius*2);
+  }
+  isDead() { return this.life <= 0; }
+}
+
+class LightningEffect {
+  constructor(points, color) { this.points = points; this.color = color; this.life = 0.15; }
+  update(dt) { this.life -= dt; }
+  draw() {
+    const alpha = this.life/0.15 * 255;
+    stroke(this.color); strokeWeight(3); strokeCap(ROUND); strokeJoin(ROUND);
+    beginShape();
+    for (const p of this.points) vertex(p.x, p.y);
+    endShape();
+    // Glow
+    drawingContext.shadowBlur = 20; drawingContext.shadowColor = this.color;
+    strokeWeight(6);
+    beginShape();
+    for (const p of this.points) vertex(p.x, p.y);
+    endShape();
+    drawingContext.shadowBlur = 0;
+  }
+  isDead() { return this.life <= 0; }
+}
+
+// ===== ARENA BACKGROUND =====
+class Arena {
+  constructor() { this.gridSize = 80; this.time = 0; this.tiles = []; this.generateTiles(); }
+  generateTiles() {
+    const cols = Math.ceil(3000/this.gridSize) + 2;
+    const rows = Math.ceil(2000/this.gridSize) + 2;
+    for (let x=0;x<cols;x++) for (let y=0;y<rows;y++) {
+      this.tiles.push({ x, y, v: noise(x*0.1, y*0.1) });
+    }
+  }
+  draw() {
+    this.time += 0.001;
+    // Base
+    background(10, 8, 18);
+    // Grid lines
+    stroke(30, 25, 45, 60); strokeWeight(1);
+    const startX = Math.floor(camera.pos.x / this.gridSize) * this.gridSize;
+    const startY = Math.floor(camera.pos.y / this.gridSize) * this.gridSize;
+    const endX = startX + CONFIG.canvasW + this.gridSize*2;
+    const endY = startY + CONFIG.canvasH + this.gridSize*2;
+    for (let x = startX; x <= endX; x += this.gridSize) line(x, startY, x, endY);
+    for (let y = startY; y <= endY; y += this.gridSize) line(startX, y, endX, y);
+    // Animated glow tiles
+    noStroke();
+    for (const t of this.tiles) {
+      const wx = t.x * this.gridSize, wy = t.y * this.gridSize;
+      if (wx < camera.pos.x - 100 || wx > camera.pos.x + CONFIG.canvasW + 100 ||
+          wy < camera.pos.y - 100 || wy > camera.pos.y + CONFIG.canvasH + 100) continue;
+      const glow = (Math.sin(this.time*2 + t.v*10) + 1) * 0.5;
+      if (glow > 0.7) {
+        fill(60, 50, 90, (glow-0.7)*200);
+        rect(wx, wy, this.gridSize, this.gridSize);
+      }
+    }
+    // Arena boundary
+    noFill(); stroke(80, 70, 120); strokeWeight(4);
+    rect(60, 60, 3000-120, 2000-120, 20);
+    stroke(40, 35, 60); strokeWeight(1);
+    rect(60, 60, 3000-120, 2000-120, 20);
+  }
+}
+
+class Shockwave {
+  constructor(pos, color) { this.pos = pos.copy(); this.radius = 0; this.maxRadius = 120; this.life = 0.6; this.color = color; }
+  update(dt) { this.life -= dt; this.radius = this.maxRadius * (1 - this.life/0.6); }
+  draw() { const alpha = this.life/0.6 * 180; noFill(); stroke(this.color); strokeWeight(4 * this.life/0.6); ellipse(this.pos.x, this.pos.y, this.radius*2); }
+  isDead() { return this.life <= 0; }
+}
+
+// ===== UI HELPERS =====
+function updateHealthUI() {
+  const pct = player.hp / player.maxHP;
+  document.getElementById('healthFill').style.width = (pct * 100) + '%';
+  document.getElementById('healthFill').style.background = pct > 0.5 ? 'linear-gradient(90deg, #ff3344, #ff6655)' :
+    pct > 0.25 ? 'linear-gradient(90deg, #ffaa33, #ff8844)' : 'linear-gradient(90deg, #ff3344, #ff0000)';
+}
+function updateWaveUI() {
+  document.getElementById('waveNum').textContent = waveIndex + 1;
+}
+function updateEnemiesLeft(count) {
+  document.getElementById('enemiesLeft').textContent = `${count} ${count===1?'golem':'golems'} left`;
+}
+function logCombat(text, type='') {
+  const log = document.getElementById('combatLog');
+  const entry = document.createElement('div');
+  entry.className = `log-entry ${type}`;
+  entry.textContent = text;
+  log.insertBefore(entry, log.firstChild);
+  while (log.children.length > 12) log.removeChild(log.lastChild);
+}
+function showTimingUI(spell, charge) {
+  const ui = document.getElementById('timingUI');
+  const text = document.getElementById('timingText');
+  const ring = document.getElementById('timingProgress');
+  ui.classList.add('visible');
+  // Perfect/Good/Miss feedback
+  if (charge >= 1 - CONFIG.timing.perfectWindow) { text.textContent = 'PERFECT!'; text.style.color = '#44ff88'; }
+  else if (charge >= 1 - CONFIG.timing.goodWindow) { text.textContent = 'GOOD!'; text.style.color = '#ffaa33'; }
+  else { text.textContent = 'WEAK'; text.style.color = '#ff4455'; }
+  // Ring animation
+  ring.style.transition = 'none'; ring.style.transform = 'rotate(-90deg) scaleX(0)';
+  requestAnimationFrame(() => { ring.style.transition = 'transform 0.3s ease-out'; ring.style.transform = 'rotate(-90deg) scaleX(1)'; });
+  setTimeout(() => ui.classList.remove('visible'), 1500);
+}
+
+// ===== GAME LOGIC =====
+function initGame() {
+  player = new Player();
+  golems = []; projectiles = []; particles = []; effects = [];
+  camera = new Camera(); waveIndex = 0; waveTimer = 0; spawnQueue = [];
+  gameOverFlag = false; victoryFlag = false; combo = 0; score = 0;
+  lastDodge = -999; lastAttack = {};
+  document.getElementById('gameOver').classList.remove('visible');
+  startWave(0);
+  updateHealthUI(); updateWaveUI();
+}
+function startWave(w) {
+  waveIndex = w; const wd = CONFIG.waves[w];
+  spawnQueue = [];
+  for (let i=0;i<wd.golems;i++) {
+    const delay = i * wd.spawnDelay + rand(0, 300);
+    const isElite = i >= wd.golems - (wd.elite || 0) && !wd.boss;
+    const isBoss = wd.boss && i === wd.golems - 1;
+    spawnQueue.push({ delay, isElite, isBoss });
+  }
+  waveTimer = 0; updateWaveUI(); updateEnemiesLeft(wd.golems);
+  logCombat(`WAVE ${w+1} — ${wd.golems} golems incoming`, 'spell');
+}
+function spawnGolem(isElite, isBoss) {
+  const wd = CONFIG.waves[waveIndex];
+  // Spawn around arena edges, away from player
+  let x, y, attempts = 0;
+  do {
+    const side = randInt(0, 3);
+    if (side === 0) { x = rand(100, 2900); y = 100; }
+    else if (side === 1) { x = rand(100, 2900); y = 1900; }
+    else if (side === 2) { x = 100; y = rand(100, 1900); }
+    else { x = 2900; y = rand(100, 1900); }
+    attempts++;
+  } while (new Vec2(x,y).dist(player.pos) < 400 && attempts < 20);
+  golems.push(new Golem(x, y, wd, isElite, isBoss));
+}
+function waveCleared() {
+  if (waveIndex >= CONFIG.waves.length - 1) { victory(); return; }
+  logCombat(`Wave ${waveIndex+1} cleared! +500 bonus`, 'kill');
+  score += 500;
+  setTimeout(() => startWave(waveIndex + 1), 2000);
+}
+function victory() {
+  victoryFlag = true; logCombat('ALL WAVES CLEARED — VICTORY!', 'spell');
+  setTimeout(() => { alert(`VICTORY! Final Score: ${score}`); restartGame(); }, 1000);
+}
+function gameOver() {
+  gameOverFlag = true;
+  document.getElementById('finalStats').textContent = `Waves: ${waveIndex+1}/${CONFIG.waves.length}  |  Score: ${score}  |  Golems Slain: ${score/50|0}`;
+  document.getElementById('gameOver').classList.add('visible');
+}
+function restartGame() { initGame(); }
+
+// ===== P5.JS ENTRY POINTS =====
+function setup() {
+  const cnv = createCanvas(CONFIG.canvasW, CONFIG.canvasH);
+  cnv.style('position', 'fixed'); cnv.style('top', '50%'); cnv.style('left', '50%');
+  cnv.style('transform', 'translate(-50%, -50%)');
+  cnv.style('max-width', '100vw'); cnv.style('max-height', '100vh');
+  pixelDensity(1); ellipseMode(RADIUS); rectMode(CENTER); angleMode(RADIANS);
+  arena = new Arena(); initGame();
+  // Prevent context menu on right click
+  cnv.elt.oncontextmenu = () => false;
+}
+
+function draw() {
+  const dt = deltaTime / 1000;
+  if (dt > 0.05) return; // tab inactive
+
+  // Camera
+  camera.update(); camera.apply();
+
+  // Arena
+  arena.draw();
+
+  if (!gameOverFlag && !victoryFlag) {
+    // Spawn queue
+    waveTimer += dt;
+    for (let i = spawnQueue.length - 1; i >= 0; i--) {
+      if (waveTimer * 1000 >= spawnQueue[i].delay) {
+        spawnGolem(spawnQueue[i].isElite, spawnQueue[i].isBoss);
+        spawnQueue.splice(i, 1);
+      }
+    }
+
+    // Update entities
+    player.update(dt);
+    for (const g of golems) if (g.hp > 0) g.update(dt);
+    for (const p of projectiles) p.update(dt);
+    for (const b of projectiles.filter(p => p instanceof Beam)) b.update(dt);
+    for (const s of projectiles.filter(p => p instanceof Storm)) s.update(dt);
+    for (const e of effects) e.update(dt);
+    for (const pt of particles) pt.update(dt);
+
+    // Cleanup
+    golems = golems.filter(g => g.hp > 0);
+    projectiles = projectiles.filter(p => p.life < p.maxLife);
+    effects = effects.filter(e => !e.isDead());
+    particles = particles.filter(pt => !pt.isDead());
+  }
+
+  // Draw entities (back to front)
+  for (const g of golems) if (g.hp > 0) g.draw();
+  for (const p of projectiles) p.draw();
+  for (const b of projectiles.filter(p => p instanceof Beam)) b.draw();
+  for (const s of projectiles.filter(p => p instanceof Storm)) s.draw();
+  for (const e of effects) e.draw();
+  for (const pt of particles) pt.draw();
+  if (!gameOverFlag) player.draw();
+
+  // Reset transform for UI (camera already applied via camera.apply)
+  resetMatrix();
+}
+
+// ===== INPUT HANDLING =====
+function keyPressed() { keys[keyCode] = true; if (keyCode === 32) return false; }
+function keyReleased() { keys[keyCode] = false; }
+function keyTyped() {
+  // Spell hotkeys
+  if (key === '1') tryCastSpell('orb');
+  else if (key === '2') tryCastSpell('beam');
+  else if (key === '3') tryCastSpell('storm');
+}
+
+function mousePressed() {
+  // Spell buttons
+  const btn = document.elementFromPoint(mouseX, mouseY);
+  if (btn && btn.classList.contains('spell-btn')) {
+    const spell = btn.id.replace('spell', '').toLowerCase();
+    startSpellCharge(spell);
+    return false;
+  }
+  return true;
+}
+function mouseReleased() {
+  for (const spell of ['orb', 'beam', 'storm']) {
+    if (spellCharge[spell] > 0) { releaseSpell(spell); spellCharge[spell] = 0; }
+    const btn = document.getElementById('spell' + spell.charAt(0).toUpperCase() + spell.slice(1));
+    if (btn) btn.classList.remove('casting');
+  }
+}
+
+function startSpellCharge(spell) {
+  const btn = document.getElementById('spell' + spell.charAt(0).toUpperCase() + spell.slice(1));
+  if (btn && !btn.classList.contains('cooldown')) {
+    spellCharge[spell] = 0;
+    if (btn) btn.classList.add('casting');
+    // Cooldown visual
+    const cd = parseFloat(btn.dataset.cooldown);
+    const bar = btn.querySelector('.spell-cooldown-bar');
+    if (bar) { bar.style.transition = 'none'; bar.style.transform = 'scaleX(0)'; }
+  }
+}
+
+function releaseSpell(spell) {
+  if (spellCharge[spell] <= 0) return;
+  const charge = Math.min(1, spellCharge[spell] / CONFIG.timing.maxChargeTime);
+  castSpell(spell, charge);
+  spellCharge[spell] = 0;
+  // UI cooldown
+  const btn = document.getElementById('spell' + spell.charAt(0).toUpperCase() + spell.slice(1));
+  if (btn) {
+    btn.classList.remove('casting'); btn.classList.add('cooldown');
+    const cd = parseFloat(btn.dataset.cooldown);
+    const bar = btn.querySelector('.spell-cooldown-bar');
+    if (bar) {
+      bar.style.transition = 'none'; bar.style.transform = 'scaleX(0)';
+      requestAnimationFrame(() => { bar.style.transition = `transform ${cd}s linear`; bar.style.transform = 'scaleX(1)'; });
+    }
+    setTimeout(() => btn.classList.remove('cooldown'), cd * 1000);
+  }
+  showTimingUI(spell, charge);
+}
+
+function tryCastSpell(spell) { startSpellCharge(spell); setTimeout(() => releaseSpell(spell), 50); }
+
+function castSpell(type, charge) {
+  const angle = player.facing.heading();
+  const x = player.pos.x + Math.cos(angle) * (player.size + 10);
+  const y = player.pos.y + Math.sin(angle) * (player.size + 10);
+  if (type === 'orb') projectiles.push(new Projectile(x, y, angle, 'orb', charge));
+  else if (type === 'beam') projectiles.push(new Beam(x, y, angle, charge));
+  else if (type === 'storm') projectiles.push(new Storm(x, y, charge));
+  camera.addShake(charge > 0.8 ? 12 : 6);
+  logCombat(`Cast ${type.toUpperCase()} (${Math.round(charge*100)}% charge)`, 'spell');
+}
+
+// ===== CONTINUOUS CHARGE UPDATE =====
+setInterval(() => {
+  for (const spell of ['orb', 'beam', 'storm']) {
+    if (spellCharge[spell] > 0) {
+      spellCharge[spell] += 1/60; // ~60fps
+      const btn = document.getElementById('spell' + spell.charAt(0).toUpperCase() + spell.slice(1));
+      if (btn) {
+        const prog = Math.min(1, spellCharge[spell] / CONFIG.timing.maxChargeTime);
+        const ring = btn.querySelector('.spell-cooldown-bar'); // reuse for charge
+        // Could add charge ring here
+      }
+    }
+  }
+}, 1000/60);
+
+  </script>
+</body>
+</html>
