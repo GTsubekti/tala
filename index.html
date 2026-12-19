@@ -6,8 +6,8 @@
   <title>Tala Spellblade</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #0a0a12; overflow: hidden; font-family: 'Segoe UI', sans-serif; }
-    canvas { display: block; touch-action: none; }
+    body { background: #12121a; overflow: hidden; font-family: 'Segoe UI', sans-serif; }
+    canvas { display: block; touch-action: none; background: #12121a; z-index: 1; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: 100vw; max-height: 100vh; }
     #ui {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0;
       pointer-events: none; z-index: 10;
@@ -166,6 +166,14 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/p5@1.11.3/lib/p5.min.js"></script>
+  <script>
+    // Fallback: show error if p5 fails to load
+    window.addEventListener('error', (e) => {
+      if (e.filename && e.filename.includes('p5')) {
+        document.body.innerHTML = '<div style="color:#ff4455;padding:20px;text-align:center;font-family:monospace">Failed to load p5.js<br>Check console (F12) for details</div>';
+      }
+    });
+  </script>
   <script>
 /* ============================================================
    TALA SPELLBLADE — p5.js Single-File Game
@@ -766,10 +774,10 @@ class Arena {
   }
   draw() {
     this.time += 0.001;
-    // Base
-    background(10, 8, 18);
-    // Grid lines
-    stroke(30, 25, 45, 60); strokeWeight(1);
+    // Base - brighter arena
+    background(22, 20, 32);
+    // Grid lines - more visible
+    stroke(70, 60, 90, 120); strokeWeight(1.5);
     const startX = Math.floor(camera.pos.x / this.gridSize) * this.gridSize;
     const startY = Math.floor(camera.pos.y / this.gridSize) * this.gridSize;
     const endX = startX + CONFIG.canvasW + this.gridSize*2;
@@ -896,9 +904,6 @@ function restartGame() { initGame(); }
 // ===== P5.JS ENTRY POINTS =====
 function setup() {
   const cnv = createCanvas(CONFIG.canvasW, CONFIG.canvasH);
-  cnv.style('position', 'fixed'); cnv.style('top', '50%'); cnv.style('left', '50%');
-  cnv.style('transform', 'translate(-50%, -50%)');
-  cnv.style('max-width', '100vw'); cnv.style('max-height', '100vh');
   pixelDensity(1); ellipseMode(RADIUS); rectMode(CENTER); angleMode(RADIANS);
   arena = new Arena(); initGame();
   // Prevent context menu on right click
